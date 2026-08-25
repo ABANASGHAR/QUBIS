@@ -1,32 +1,42 @@
 "use client";
 
-import { Card } from '@/components/ui/card';
 import { useConversation } from '@/hooks/useConversation';
 import { cn } from '@/lib/utils';
-import React from 'react'
+import React from 'react';
 
-type Props = React.PropsWithChildren <{
-    title: string;
-    action?: React.ReactNode;
+type Props = React.PropsWithChildren<{
+  title: string;
+  action?: React.ReactNode;
 }>;
 
-const ItemList = ({children,title,action:Action}: Props) => {
-  const {isActive}=useConversation();
-  console.log("ItemList - isActive:", isActive);
+const ItemList = ({ children, title, action: Action }: Props) => {
+  const { isActive } = useConversation();
 
-  return <Card className={cn("hidden h-full w-full lg:flex-none lg:w-80 p-2",{block:!isActive,
-    "lg:block":isActive,
-  })}>
-    <div className="mb-4 flex items-center justify-between">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {Action ? Action :null}
-    </div>
-    <div className="w-full h-full flex flex-col items-center justify-start gap-2">
-    {children}
-    </div>
-  </Card>
+  return (
+    <div
+      className={cn(
+        "glass-strong rounded-2xl h-full w-full lg:flex-none lg:w-80 p-3 flex-col overflow-hidden",
+        {
+          "hidden lg:flex": isActive,
+          "flex": !isActive,
+        }
+      )}
+    >
+      {/* Header */}
+      <div className="mb-4 flex items-center justify-between px-1 pt-1">
+        <h1 className="text-xl font-bold tracking-tight text-gradient">{title}</h1>
+        {Action ? Action : null}
+      </div>
 
+      {/* Divider */}
+      <div className="w-full h-px bg-gradient-to-r from-transparent via-border to-transparent mb-3" />
+
+      {/* Content */}
+      <div className="w-full flex-1 flex flex-col items-center justify-start gap-2 overflow-y-auto no-scrollbar">
+        {children}
+      </div>
+    </div>
+  );
 };
-console.log("Rendering ItemList");
 
 export default ItemList;

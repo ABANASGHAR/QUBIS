@@ -5,11 +5,14 @@ import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { ConvexReactClient, useMutation } from "convex/react";
 import { useEffect } from "react";
 import { api } from "@/convex/_generated/api";
+import { usePresence } from "@/hooks/usePresence";
 
+/** Syncs Clerk user data to Convex and keeps presence heartbeat alive. */
 function UserSync() {
   const { user } = useUser();
   const upsertUser = useMutation(api.user.upsert);
 
+  // Sync profile data on every mount / user change
   useEffect(() => {
     if (user) {
       upsertUser({
@@ -20,28 +23,32 @@ function UserSync() {
     }
   }, [user, upsertUser]);
 
+  // Heartbeat — only starts when the user object exists (i.e. signed in)
+  usePresence();
+
   return null;
 }
-
 
 type Props = {
   children: React.ReactNode;
 };
 
-const CONVEX_URL =  process.env.NEXT_PUBLIC_CONVEX_URL || " ";
-// const CLERK_PUB_KEY = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY; process.env.CLERK_JWT_ISSUER_DOMAIN
+const CONVEX_URL = process.env.NEXT_PUBLIC_CONVEX_URL || "";
 
 const convex = new ConvexReactClient(CONVEX_URL);
+
 const ConvexClientProviders = ({ children }: Props) => {
   return (
-      <ClerkProvider publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY} afterSignOutUrl="/overview">
+    <ClerkProvider
+      publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+      afterSignOutUrl="/overview"
+    >
       <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
         <UserSync />
         {children}
       </ConvexProviderWithClerk>
-      </ClerkProvider> 
+    </ClerkProvider>
   );
 };
-
 
 export default ConvexClientProviders;

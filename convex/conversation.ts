@@ -42,6 +42,19 @@ export const get = query({
       .withIndex("by_conversationId", (q) => q.eq("conversationId", args.id))
       .collect();
 
+    let pinnedMessage = null;
+    if (conversation.pinnedMessageId) {
+      const pMsg = await ctx.db.get(conversation.pinnedMessageId);
+      if (pMsg) {
+        const pSender = await ctx.db.get(pMsg.senderId);
+        pinnedMessage = {
+          _id: pMsg._id,
+          content: pMsg.content[0] || "",
+          senderName: pSender ? pSender.username : "Unknown",
+        };
+      }
+    }
+
     if (!conversation.isGroup) {
       const otherMembership = allConversationMemberships.filter(
         (membership) => membership.memberId !== currentUser._id
@@ -51,9 +64,12 @@ export const get = query({
 
       return {
         ...conversation,
+        isMuted: !!membership.isMuted,
+        pinnedMessage,
         otherMember: {
           ...otherMemberDetails,
           lastSeenMessageId: otherMembership.lastSeenMessage,
+          lastSeen: otherMemberDetails?.lastSeen,
         },
         otherMembers: null,
       };
@@ -76,10 +92,56 @@ export const get = query({
           })
       );
 
-      return { ...conversation, otherMembers, otherMember: null };
+      return {
+        ...conversation,
+        isMuted: !!membership.isMuted,
+        pinnedMessage,
+        otherMembers,
+        otherMember: null,
+      };
     }
   },
 });
+
+export const toggleMute = mutation({
+  args: {
+    conversationId: v.id("conversations"),
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+
+    if (!identity) {
+      throw new ConvexError("Unauthorized");
+    }
+
+    const currentUser = await getUserByClerkId({
+      ctx,
+      clerkId: identity.subject,
+    });
+
+    if (!currentUser) {
+      throw new ConvexError("User not found");
+    }
+
+    const membership = await ctx.db
+      .query("conversationMembers")
+      .withIndex("by_memberId_conversationId", (q) =>
+        q
+          .eq("memberId", currentUser._id)
+          .eq("conversationId", args.conversationId)
+      )
+      .unique();
+
+    if (!membership) {
+      throw new ConvexError("You aren't a member of this conversation");
+    }
+
+    await ctx.db.patch(membership._id, {
+      isMuted: !membership.isMuted,
+    });
+  },
+});
+
 
 export const markRead = mutation({
   args: {
@@ -265,5 +327,166 @@ export const leaveGroup = mutation({
 
     // Delete conversation memberships
     await ctx.db.delete(membership._id);
+  },
+});
+
+export const clearChat = mutation({
+  args: {
+    conversationId: v.id("conversations"),
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+
+    if (!identity) {
+      throw new ConvexError("Unauthorized");
+    }
+
+    const currentUser = await getUserByClerkId({
+      ctx,
+      clerkId: identity.subject,
+    });
+
+    if (!currentUser) {
+      throw new ConvexError("User not found");
+    }
+
+    const membership = await ctx.db
+      .query("conversationMembers")
+      .withIndex("by_memberId_conversationId", (q) =>
+        q
+          .eq("memberId", currentUser._id)
+          .eq("conversationId", args.conversationId)
+      )
+      .unique();
+
+    if (!membership) {
+      throw new ConvexError("You aren't a member of this conversation");
+    }
+
+    const messages = await ctx.db
+      .query("messages")
+      .withIndex("by_conversationId", (q) =>
+        q.eq("conversationId", args.conversationId)
+      )
+      .collect();
+
+    // Delete all messages
+    await Promise.all(
+      messages.map(async (message) => {
+        await ctx.db.delete(message._id);
+      })
+    );
+
+    // Reset conversation message pointers
+    await ctx.db.patch(args.conversationId, {
+      lastMessageId: undefined,
+      pinnedMessageId: undefined,
+    });
+  },
+});
+
+export const startCall = mutation({
+  args: {
+    conversationId: v.id("conversations"),
+    type: v.union(v.literal("audio"), v.literal("video")),
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+
+    if (!identity) {
+      throw new ConvexError("Unauthorized");
+    }
+
+    const currentUser = await getUserByClerkId({
+      ctx,
+      clerkId: identity.subject,
+    });
+
+    if (!currentUser) {
+      throw new ConvexError("User not found");
+    }
+
+    const membership = await ctx.db
+      .query("conversationMembers")
+      .withIndex("by_memberId_conversationId", (q) =>
+        q
+          .eq("memberId", currentUser._id)
+          .eq("conversationId", args.conversationId)
+      )
+      .unique();
+
+    if (!membership) {
+      throw new ConvexError("You aren't a member of this conversation");
+    }
+
+    await ctx.db.patch(args.conversationId, {
+      activeCall: {
+        callerId: currentUser._id,
+        type: args.type,
+      },
+    });
+  },
+});
+
+export const endCall = mutation({
+  args: {
+    conversationId: v.id("conversations"),
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+
+    if (!identity) {
+      throw new ConvexError("Unauthorized");
+    }
+
+    const currentUser = await getUserByClerkId({
+      ctx,
+      clerkId: identity.subject,
+    });
+
+    if (!currentUser) {
+      throw new ConvexError("User not found");
+    }
+
+    await ctx.db.patch(args.conversationId, {
+      activeCall: undefined,
+    });
+  },
+});
+
+export const getIncomingCall = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+
+    if (!identity) return null;
+
+    const currentUser = await getUserByClerkId({
+      ctx,
+      clerkId: identity.subject,
+    });
+
+    if (!currentUser) return null;
+
+    const memberships = await ctx.db
+      .query("conversationMembers")
+      .withIndex("by_memberId", (q) => q.eq("memberId", currentUser._id))
+      .collect();
+
+    for (const membership of memberships) {
+      const conversation = await ctx.db.get(membership.conversationId);
+      if (conversation?.activeCall && conversation.activeCall.callerId !== currentUser._id) {
+        const caller = await ctx.db.get(conversation.activeCall.callerId);
+        return {
+          conversationId: conversation._id,
+          callerName: caller?.username || "Someone",
+          callerImage: caller?.imageUrl,
+          type: conversation.activeCall.type,
+          isGroup: conversation.isGroup,
+          groupName: conversation.name,
+        };
+      }
+    }
+    return null;
   },
 });

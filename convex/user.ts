@@ -9,7 +9,20 @@ export const create = internalMutation({
     email: v.string(),
   },
   handler: async (ctx, args) => {
-    await ctx.db.insert("users", args);
+    const existingUser = await ctx.db
+      .query("users")
+      .withIndex("by_clerkId", (q) => q.eq("clerkId", args.clerkId))
+      .unique();
+
+    if (existingUser) {
+      await ctx.db.patch(existingUser._id, {
+        username: args.username,
+        imageUrl: args.imageUrl,
+        email: args.email,
+      });
+    } else {
+      await ctx.db.insert("users", args);
+    }
   },
 });
 
@@ -56,3 +69,20 @@ export const upsert = mutation({
     }
   },
 });
+
+export const updatePresence = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return;
+
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .unique();
+
+    if (user) {
+      await ctx.db.patch(user._id, { lastSeen: Date.now() });
+    }
+  },
+});

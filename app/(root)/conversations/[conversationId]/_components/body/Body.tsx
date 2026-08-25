@@ -3,7 +3,7 @@
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useQuery } from "convex/react";
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import Message from "./Message";
 import { useMutationState } from "@/hooks/useMutationState";
 import {
@@ -15,6 +15,7 @@ import {
 import { useConversation } from "@/hooks/useConversation";
 import { CallRoom } from "./CallRoom";
 import { Dispatch, SetStateAction } from "react";
+import { playNotificationSound, sendDesktopNotification } from "@/lib/notifications";
 
 type Props = {
   members: {
@@ -25,9 +26,10 @@ type Props = {
   }[];
   callType: "audio" | "video" | null;
   setCallType: Dispatch<SetStateAction<"audio" | "video" | null>>;
+  isMuted?: boolean;
 };
 
-const Body = ({ members, callType, setCallType }: Props) => {
+const Body = ({ members, callType, setCallType, isMuted }: Props) => {
   const { conversationId } = useConversation();
 
   const messages = useQuery(api.messages.get, {
@@ -36,31 +38,47 @@ const Body = ({ members, callType, setCallType }: Props) => {
 
   const { mutate: markRead } = useMutationState(api.conversation.markRead);
 
+  // Track previous message count to trigger sound/notification on new message
+  const prevCountRef = useRef<number | null>(null);
+
   useEffect(() => {
     if (messages && messages.length > 0) {
       markRead({
-        conversationId,
+        conversationId: conversationId as Id<"conversations">,
         messageId: messages[0].message._id,
       });
+
+      // Check if new message arrived from someone else
+      if (prevCountRef.current !== null && messages.length > prevCountRef.current) {
+        const latestMsg = messages[0];
+        if (!latestMsg.isCurrentUser && !isMuted) {
+          playNotificationSound();
+          sendDesktopNotification(
+            latestMsg.senderName || "New Message",
+            latestMsg.message.content[0] || "Sent a message"
+          );
+        }
+      }
+      prevCountRef.current = messages.length;
     }
-  }, [messages?.length, conversationId, markRead]);
+  }, [messages?.length, conversationId, markRead, isMuted]);
 
   const formatSeenBy = (names: string[]) => {
     switch (names.length) {
       case 1:
         return (
-          <p className="text-muted-foreground text-sm text-right">{`Seen by ${names[0]}`}</p>
+          <p className="text-muted-foreground text-[10px] text-right">{`Seen by ${names[0]}`}</p>
         );
       case 2:
         return (
-          <p className="text-muted-foreground text-sm text-right">{`Seen by ${names[0]} and ${names[1]}`}</p>
+          <p className="text-muted-foreground text-[10px] text-right">{`Seen by ${names[0]} and ${names[1]}`}</p>
         );
       default:
         return (
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger>
-                <p className="text-muted-foreground text-sm text-right">{`Seen by ${
+                <p className="text-muted-foreground text-[10px] text-right">{`Seen by ${
                   names[0]
                 }, ${names[1]}, and ${names.length - 2} more`}</p>
               </TooltipTrigger>
@@ -104,6 +122,8 @@ const Body = ({ members, callType, setCallType }: Props) => {
             return (
               <Message
                 key={message._id}
+                id={message._id}
+                conversationId={conversationId as Id<"conversations">}
                 fromCurrentUser={isCurrentUser}
                 senderImage={senderImage}
                 senderName={senderName}
@@ -112,6 +132,7 @@ const Body = ({ members, callType, setCallType }: Props) => {
                 createdAt={message._creationTime}
                 seen={seenMessage}
                 type={message.type}
+                isPinned={message.isPinned}
               />
             );
           }

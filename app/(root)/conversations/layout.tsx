@@ -18,16 +18,18 @@ const ConversationsLayout = ({children}: Props) => {
     conversations ? conversations.length===0 ? (
       <p className="w-full h-full flex items-center justify-center">No Conversations found</p>
     ) :(
-      conversations.map((conversations) => {
+      conversations.map((conv) => {
         return (
           <DMConversationItem
-                  key={conversations.conversation._id}
-                  id={conversations.conversation._id}
-                  username={conversations.otherMember?.username || ""}
-                  imageUrl={conversations.otherMember?.imageUrl || ""}
-                  lastMessageSender={conversations.lastMessage?.sender}
-                  lastMessageContent={conversations.lastMessage?.content}
-                  unseenCount={conversations.unseenCount}
+                  key={conv.conversation._id}
+                  id={conv.conversation._id}
+                  username={conv.otherMember?.username || ""}
+                  imageUrl={conv.otherMember?.imageUrl || ""}
+                  lastMessageSender={conv.lastMessage?.sender}
+                  lastMessageContent={conv.lastMessage?.content}
+                  unseenCount={conv.unseenCount}
+                  lastSeen={(conv.otherMember as any)?.lastSeen}
+                  isMuted={conv.isMuted}
                 />
         )
       })

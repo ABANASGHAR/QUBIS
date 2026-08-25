@@ -1,7 +1,7 @@
 "use client";
 
 import ConversationContainer from "@/components/shared/conversation/ConversationContainer";
-import React from "react";
+import React, { useState } from "react";
 import Header from "./_components/Header";
 import Body from "./_components/body/Body";
 import ChatInput from "./_components/input/ChatInput";
@@ -9,9 +9,11 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { Loader2 } from "lucide-react";
-// import RemoveFriendDialog from "./_components/dialogs/RemoveFriendDialog";
-// import DeleteGroupDialog from "./_components/dialogs/DeleteGroupDialog";
-// import LeaveGroupDialog from "./_components/dialogs/LeaveGroupDialog";
+import { useMutationState } from "@/hooks/useMutationState";
+import { toast } from "sonner";
+import { ConvexError } from "convex/values";
+import ClearChatDialog from "./_components/dialogs/ClearChatDialog";
+import { useSearchParams } from "next/navigation";
 
 type Props = {
   params: Promise<{
@@ -22,74 +24,107 @@ type Props = {
 const ConversationPage = ({ params }: Props) => {
   const { conversationId } = React.use(params);
   const conversation = useQuery(api.conversation.get, { id: conversationId });
-  const [callType, setCallType] = React.useState<"audio" | "video" | null>(null);
+  const searchParams = useSearchParams();
+  const callQueryParam = searchParams.get("call") as "audio" | "video" | null;
+  const [callType, setCallType] = React.useState<"audio" | "video" | null>(callQueryParam);
+  const [clearChatDialogOpen, setClearChatDialogOpen] = useState(false);
 
-  // const conversation = useQuery(api.conversation.get, { id: conversationId });
+  const { mutate: toggleMute } = useMutationState(api.conversation.toggleMute);
+  const { mutate: unpinMessage } = useMutationState(api.message.unpin);
+  const { mutate: startCall } = useMutationState(api.conversation.startCall);
+  const { mutate: endCall } = useMutationState(api.conversation.endCall);
 
-  // const [removeFriendDialogOpen, setRemoveFriendDialogOpen] = useState(false);
-  // const [deleteGroupDialogOpen, setDeleteGroupDialogOpen] = useState(false);
-  // const [leaveGroupDialogOpen, setLeaveGroupDialogOpen] = useState(false);
-  // const [callType, setCallType] = useState<"audio" | "video" | null>(null);
+  React.useEffect(() => {
+    if (callQueryParam) {
+      setCallType(callQueryParam);
+    }
+  }, [callQueryParam]);
+
+  const handleToggleMute = () => {
+    toggleMute({ conversationId })
+      .then(() =>
+        toast.success(
+          conversation?.isMuted
+            ? "Notifications unmuted"
+            : "Notifications muted"
+        )
+      )
+      .catch((err) =>
+        toast.error(err instanceof ConvexError ? err.data : "Failed to toggle notifications")
+      );
+  };
+
+  const handleUnpin = () => {
+    unpinMessage({ conversationId })
+      .then(() => toast.success("Message unpinned"))
+      .catch((err) =>
+        toast.error(err instanceof ConvexError ? err.data : "Failed to unpin message")
+      );
+  };
 
   return conversation === undefined ? (
     <div className="w-full h-full flex items-center justify-center">
-      <Loader2 className="h-8 w-8" />
+      <Loader2 className="h-8 w-8 animate-spin text-primary" />
     </div>
   ) : conversation === null ? (
-    <p className="w-full h-full flex items-center justify-center">
+    <p className="w-full h-full flex items-center justify-center text-muted-foreground">
       Conversation not found
     </p>
   ) : (
     <ConversationContainer>
-      {/* <RemoveFriendDialog
+      <ClearChatDialog
         conversationId={conversationId}
-        open={removeFriendDialogOpen}
-        setOpen={setRemoveFriendDialogOpen}
+        open={clearChatDialogOpen}
+        setOpen={setClearChatDialogOpen}
       />
-      <DeleteGroupDialog
-        conversationId={conversationId}
-        open={deleteGroupDialogOpen}
-        setOpen={setDeleteGroupDialogOpen}
-      />
-      <LeaveGroupDialog
-        conversationId={conversationId}
-        open={leaveGroupDialogOpen}
-        setOpen={setLeaveGroupDialogOpen}
-      /> */}
       <Header
-            name={(conversation.isGroup
-              ? conversation.name
-              : conversation.otherMember?.username) || ""}
-            imageUrl={conversation.isGroup ? undefined : conversation.otherMember?.imageUrl}
-            setCallType={setCallType}
-      //     conversation.isGroup
-      //       ? [
-      //           {
-      //             label: "Leave group",
-      //             destructive: false,
-      //             onClick: () => setLeaveGroupDialogOpen(true),
-      //           },
-      //           {
-      //             label: "Delete group",
-      //             destructive: true,
-      //             onClick: () => setDeleteGroupDialogOpen(true),
-      //           },
-      //         ]
-      //       : [
-      //           {
-      //             label: "Remove friend",
-      //             destructive: true,
-      //             onClick: () => setRemoveFriendDialogOpen(true),
-      //           },
-      //         ]
-      //   }
-      //   setCallType={setCallType}
-      // />
+        name={
+          (conversation.isGroup
+            ? conversation.name
+            : conversation.otherMember?.username) || ""
+        }
+        imageUrl={conversation.isGroup ? undefined : conversation.otherMember?.imageUrl}
+        lastSeen={conversation.isGroup ? undefined : (conversation.otherMember as any)?.lastSeen}
+        isMuted={conversation.isMuted}
+        onToggleMute={handleToggleMute}
+        pinnedMessage={conversation.pinnedMessage}
+        onUnpin={handleUnpin}
+        setCallType={(type) => {
+          setCallType(type);
+          if (type) {
+            startCall({ conversationId, type });
+          } else {
+            endCall({ conversationId });
+            window.history.replaceState({}, '', `/conversations/${conversationId}`);
+          }
+        }}
+        options={[
+          {
+            label: "Clear Chat",
+            destructive: true,
+            onClick: () => setClearChatDialogOpen(true),
+          },
+        ]}
       />
-      <Body 
-        members={[]} 
+      <Body
+        members={
+          conversation.isGroup
+            ? (conversation.otherMembers ?? [])
+            : conversation.otherMember
+            ? [conversation.otherMember]
+            : []
+        }
         callType={callType}
-        setCallType={setCallType}
+        setCallType={(type) => {
+          setCallType(type);
+          if (type) {
+            startCall({ conversationId, type });
+          } else {
+            endCall({ conversationId });
+            window.history.replaceState({}, '', `/conversations/${conversationId}`);
+          }
+        }}
+        isMuted={conversation.isMuted}
       />
       <ChatInput />
     </ConversationContainer>
@@ -97,7 +132,3 @@ const ConversationPage = ({ params }: Props) => {
 };
 
 export default ConversationPage;
-
-// function use(arg0: any) {
-//   throw new Error("Function not implemented.");
-// }

@@ -38,18 +38,11 @@ const handleClerkWebhook = httpAction(async (ctx, req) => {
 
   switch (event.type) {
     case "user.created":
-      const user = await ctx.runQuery(internal.user.get, {
-        clerkId: event.data.id,
-      });
-
-      if (user) {
-        console.log(`Updating user ${event.data.id} with: ${event.data}`);
-      }
     case "user.updated": {
       console.log("Creating/Updating User:", event.data.id);
 
       await ctx.runMutation(internal.user.create, {
-        username: `${event.data.first_name} ${event.data.last_name || ""}`,
+        username: `${event.data.first_name} ${event.data.last_name || ""}`.trim(),
         imageUrl: event.data.image_url,
         clerkId: event.data.id,
         email: event.data.email_addresses[0].email_address,

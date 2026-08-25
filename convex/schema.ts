@@ -7,7 +7,9 @@ export default defineSchema({
         imageUrl: v.string(),
         clerkId: v.string(),
         email: v.string(),
+        lastSeen: v.optional(v.number()),
     }).index("by_email", ["email"]).index("by_clerkId", ["clerkId"]),
+
     
     requests:defineTable({
         sender : v.id("users"),
@@ -29,12 +31,18 @@ export default defineSchema({
             name: v.optional(v.string()),
             isGroup: v.boolean(),
             lastMessageId: v.optional(v.id("messages")),
+            pinnedMessageId: v.optional(v.id("messages")),
+            activeCall: v.optional(v.object({
+                callerId: v.id("users"),
+                type: v.union(v.literal("audio"), v.literal("video")),
+            })),
         }),
         
         conversationMembers: defineTable({
             memberId: v.id("users"),
             conversationId: v.id("conversations"),
             lastSeenMessage: v.optional(v.id("messages")),
+            isMuted: v.optional(v.boolean()),
         })
         .index("by_memberId", ["memberId"])
         .index("by_conversationId", ["conversationId"])
@@ -45,5 +53,6 @@ export default defineSchema({
             conversationId: v.id("conversations"),
             type: v.string(),
             content: v.array(v.string()),
+            isPinned: v.optional(v.boolean()),
           }).index("by_conversationId", ["conversationId"]),        
-});
+});

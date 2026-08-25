@@ -22,16 +22,17 @@ export const get = query({
     }
 
     const membership = await ctx.db
-    .query("conversationMembers")
-    .withIndex("by_memberId_conversationId", (q) =>
-      q
-        .eq("memberId", currentUser._id)
-        .eq("conversationId", args.id)
-    );
+      .query("conversationMembers")
+      .withIndex("by_memberId_conversationId", (q) =>
+        q
+          .eq("memberId", currentUser._id)
+          .eq("conversationId", args.id)
+      )
+      .unique();
 
-  if (!membership) {
-    throw new ConvexError("You aren't a member of this conversation");
-  }
+    if (!membership) {
+      throw new ConvexError("You aren't a member of this conversation");
+    }
 
     const messages = await ctx.db
       .query("messages")
@@ -39,7 +40,7 @@ export const get = query({
       .order("desc")
       .collect();
 
-    const messagesWithUsers = Promise.all(
+    const messagesWithUsers = await Promise.all(
       messages.map(async (message) => {
         const messageSender = await ctx.db.get(message.senderId);
 
@@ -47,8 +48,17 @@ export const get = query({
           throw new ConvexError("Could not find sender of message");
         }
 
+        let content = message.content;
+        if (message.type === "image" || message.type === "video" || message.type === "file") {
+          const storageId = message.content[0] as any;
+          const url = await ctx.storage.getUrl(storageId);
+          if (url) {
+            content = [url];
+          }
+        }
+
         return {
-          message,
+          message: { ...message, content },
           senderImage: messageSender.imageUrl,
           senderName: messageSender.username,
           isCurrentUser: messageSender?._id === currentUser._id,

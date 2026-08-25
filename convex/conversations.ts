@@ -74,6 +74,7 @@ export const get = query({
             conversation,
             lastMessage,
             unseenCount: unseenMessages.length,
+            isMuted: !!conversationMemberships[index].isMuted,
           };
         } else {
           const otherMembership = allConversationMemberships.filter(
@@ -87,6 +88,7 @@ export const get = query({
             otherMember,
             lastMessage,
             unseenCount: unseenMessages.length,
+            isMuted: !!conversationMemberships[index].isMuted,
           };
         }
       })

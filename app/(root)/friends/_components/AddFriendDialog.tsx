@@ -41,15 +41,11 @@ const addFriendFormSchema = z.object({
 });
 
 const AddFriendDialog = () => {
-  const { mutate: createRequest, pending } = useMutationState(
-    api.request.create
-  );
+  const { mutate: createRequest, pending } = useMutationState(api.request.create);
 
   const form = useForm<z.infer<typeof addFriendFormSchema>>({
     resolver: zodResolver(addFriendFormSchema),
-    defaultValues: {
-      email: "",
-    },
+    defaultValues: { email: "" },
   });
 
   const handleSubmit = async (values: z.infer<typeof addFriendFormSchema>) => {
@@ -60,9 +56,7 @@ const AddFriendDialog = () => {
       })
       .catch((error) => {
         toast.error(
-          error instanceof ConvexError
-            ? error.data
-            : "Unexpected error occurred"
+          error instanceof ConvexError ? error.data : "Unexpected error occurred"
         );
       });
   };
@@ -71,47 +65,47 @@ const AddFriendDialog = () => {
     <Dialog>
       <Tooltip>
         <TooltipTrigger asChild>
-            <DialogTrigger asChild>
-            <div>
-          <Button size="icon" variant="outline">
-              <UserPlus />
-          </Button>
-          </div>
-            </DialogTrigger>
+          <DialogTrigger asChild>
+            <Button size="icon" variant="outline" className="relative overflow-hidden">
+              <UserPlus className="w-4 h-4" />
+            </Button>
+          </DialogTrigger>
         </TooltipTrigger>
-        <TooltipContent>
+        <TooltipContent className="glass">
           <p>Add Friend</p>
         </TooltipContent>
       </Tooltip>
 
-      <DialogContent>
+      <DialogContent className="glass border-border/50 shadow-2xl">
         <DialogHeader>
-          <DialogTitle>Add friend</DialogTitle>
+          <DialogTitle className="text-gradient text-xl">Add Friend</DialogTitle>
           <DialogDescription>
             Send a request to connect with your friends!
           </DialogDescription>
         </DialogHeader>
+
         <Form {...form}>
-          <form
-            onSubmit={form.handleSubmit(handleSubmit)}
-            className="space-y-8"
-          >
+          <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-6">
             <FormField
               control={form.control}
               name="email"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Email</FormLabel>
+                  <FormLabel className="text-sm font-medium">Email address</FormLabel>
                   <FormControl>
-                    <Input placeholder="Email..." {...field} />
+                    <Input
+                      placeholder="friend@example.com"
+                      {...field}
+                      className="input-glass rounded-xl h-10"
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
             <DialogFooter>
-              <Button disabled={pending} type="submit">
-                Send
+              <Button disabled={pending} type="submit" className="w-full">
+                {pending ? "Sending..." : "Send Request"}
               </Button>
             </DialogFooter>
           </form>

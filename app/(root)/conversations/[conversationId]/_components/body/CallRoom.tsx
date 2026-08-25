@@ -20,7 +20,7 @@ export const CallRoom = ({ audio, video, handleDisconnect }: Props) => {
   const conversationId = params.conversationId as string;
 
   useEffect(() => {
-    if (!user?.fullName && !user?.username) return;
+    if (!user) return;
 
     const name = user.fullName || user.username || "Anonymous";
 
@@ -35,7 +35,7 @@ export const CallRoom = ({ audio, video, handleDisconnect }: Props) => {
         console.error("Failed to fetch LiveKit token:", e);
       }
     })();
-  }, [user?.fullName, user?.username, conversationId]);
+  }, [user, conversationId]);
 
   if (token === "") {
     return (
